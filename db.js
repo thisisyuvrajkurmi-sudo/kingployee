@@ -2,7 +2,7 @@
    Stores: employees, attendance (unique per employee+date), drs (metadata), files (DRS blobs), settings. */
 (function (g) {
   'use strict';
-  const NAME = 'employee-drs-manager', VERSION = 1;
+  const NAME = 'employee-drs-manager', VERSION = 2;
   let dbp = null;
 
   function open() {
@@ -11,18 +11,17 @@
       if (!('indexedDB' in g)) return reject(new Error('This browser does not support IndexedDB.'));
       const r = indexedDB.open(NAME, VERSION);
       r.onupgradeneeded = () => {
-        const d = r.result;
-        const e = d.createObjectStore('employees', { keyPath: 'id' });
-        e.createIndex('code', 'code', { unique: true });
-        const a = d.createObjectStore('attendance', { keyPath: 'id' });
-        a.createIndex('empDate', ['empId', 'date'], { unique: true });
-        a.createIndex('date', 'date');
-        a.createIndex('empId', 'empId');
-        const s = d.createObjectStore('drs', { keyPath: 'id' });
-        s.createIndex('empId', 'empId');
-        s.createIndex('drsDate', 'drsDate');
-        d.createObjectStore('files', { keyPath: 'id' });
-        d.createObjectStore('settings', { keyPath: 'key' });
+        const d = r.result, has = n => d.objectStoreNames.contains(n);
+        if (!has('employees')) { const e = d.createObjectStore('employees', { keyPath: 'id' }); e.createIndex('code', 'code', { unique: true }); }
+        if (!has('attendance')) {
+          const a = d.createObjectStore('attendance', { keyPath: 'id' });
+          a.createIndex('empDate', ['empId', 'date'], { unique: true }); a.createIndex('date', 'date'); a.createIndex('empId', 'empId');
+        }
+        if (!has('drs')) { const s = d.createObjectStore('drs', { keyPath: 'id' }); s.createIndex('empId', 'empId'); s.createIndex('drsDate', 'drsDate'); }
+        if (!has('files')) d.createObjectStore('files', { keyPath: 'id' });
+        if (!has('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+        // v2: payroll adjustments, one record per employee+month (id = empId|YYYY-MM)
+        if (!has('payroll')) { const p = d.createObjectStore('payroll', { keyPath: 'id' }); p.createIndex('empId', 'empId'); p.createIndex('month', 'month'); }
       };
       r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); resolve(r.result); };
       r.onerror = () => { dbp = null; reject(r.error || new Error('Could not open the local database.')); };
@@ -96,8 +95,10 @@
 
   // Permanent employee delete: removes the employee, their attendance AND their DRS documents.
   function deleteEmployeeCascade(id) {
-    return multi(['employees', 'attendance', 'drs', 'files'], 'readwrite', ({ employees, attendance, drs, files }) => {
+    return multi(['employees', 'attendance', 'drs', 'files', 'payroll'], 'readwrite', ({ employees, attendance, drs, files, payroll }) => {
       employees.delete(id);
+      const pk = payroll.index('empId').getAllKeys(id);
+      pk.onsuccess = () => pk.result.forEach(k => payroll.delete(k));
       const ak = attendance.index('empId').getAllKeys(id);
       ak.onsuccess = () => ak.result.forEach(k => attendance.delete(k));
       const dk = drs.index('empId').getAllKeys(id);
@@ -108,7 +109,7 @@
   // Restore: clear every store and load the backup in ONE transaction.
   // If anything fails the transaction aborts and the existing data is left untouched.
   function replaceAll(data) {
-    const names = ['employees', 'attendance', 'drs', 'files', 'settings'];
+    const names = ['employees', 'attendance', 'drs', 'files', 'settings', 'payroll'];
     return multi(names, 'readwrite', st => {
       names.forEach(n => st[n].clear());
       data.employees.forEach(v => st.employees.put(v));
@@ -116,6 +117,7 @@
       data.drs.forEach(v => st.drs.put(v));
       data.files.forEach(v => st.files.put(v));
       data.settings.forEach(v => st.settings.put(v));
+      (data.payroll || []).forEach(v => st.payroll.put(v));
     });
   }
 

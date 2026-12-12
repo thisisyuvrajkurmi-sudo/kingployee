@@ -27,7 +27,7 @@ const STATUSES = ['Present', 'Absent', 'Half Day', 'Leave', 'Holiday'];
 const CODE = { Present: 'P', Absent: 'A', 'Half Day': 'H', Leave: 'L', Holiday: 'HD' };
 const SCLS = { Present: 'ok', Absent: 'bad', 'Half Day': 'warn', Leave: 'info', Holiday: 'mute' };
 const MAX_FILE = 25 * 1024 * 1024;
-const DEFAULTS = { key: 'app', appName: 'Employee & DRS Manager', company: '', adminName: '', adminEmail: '', dateFormat: 'DD/MM/YYYY', theme: 'light' };
+const DEFAULTS = { key: 'app', appName: 'Employee & DRS Manager', company: '', adminName: '', adminEmail: '', dateFormat: 'DD/MM/YYYY', theme: 'light', currency: '₹', salaryBasis: 'calendar', leavePaid: 'paid', unmarked: 'ignore' };
 const S = { settings: { ...DEFAULTS } };
 
 function fmtDate(iso) {
@@ -50,7 +50,8 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>', logout: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
   archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>', check: '<path d="M5 12l5 5 9-10"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>',
-  restore: '<path d="M4 12a8 8 0 108-8M4 4v5h5"/>'
+  restore: '<path d="M4 12a8 8 0 108-8M4 4v5h5"/>',
+  wallet: '<path d="M3 7h16a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M3 7l2-3h12M16 14h2"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -139,10 +140,10 @@ function showLogin() {
 }
 
 /* ---------- shell + router ---------- */
-const NAV = [['dashboard', 'Dashboard', 'home'], ['employees', 'Employees', 'users'], ['attendance', 'Attendance', 'calendar'], ['drs', 'DRS Copies', 'file'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'settings']];
+const NAV = [['dashboard', 'Dashboard', 'home'], ['employees', 'Employees', 'users'], ['attendance', 'Attendance', 'calendar'], ['drs', 'DRS Copies', 'file'], ['payroll', 'Payroll', 'wallet'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'settings']];
 const PAGES = {
   dashboard: ['Dashboard', viewDashboard], employees: ['Employees', viewEmployees], employee: ['Employee profile', viewEmployee],
-  attendance: ['Attendance', viewAttendance], drs: ['DRS Copy Management', viewDrs], reports: ['Reports', viewReports], settings: ['Settings', viewSettings]
+  attendance: ['Attendance', viewAttendance], payroll: ['Payroll', viewPayroll], drs: ['DRS Copy Management', viewDrs], reports: ['Reports', viewReports], settings: ['Settings', viewSettings]
 };
 let renderSeq = 0, deferredPrompt = null;
 
@@ -153,7 +154,7 @@ function buildShell() {
   <button class="linkbtn" data-act="install" hidden>${ic('download')}Install app</button><button class="linkbtn" data-act="logout">${ic('logout')}Log out</button></aside>
   <div class="main"><header class="topbar"><div class="brand-mini"><img src="icons/icon-192.png" alt=""></div><div class="ttl" id="ttl"></div>
   <span class="pill-off" id="off" hidden>Offline</span><button class="btn sm" data-act="install" hidden>${ic('download')}Install</button>
-  <a class="icon-btn only-mobile" href="#/settings" aria-label="Settings">${ic('settings')}</a><button class="icon-btn only-mobile" data-act="logout" aria-label="Log out">${ic('logout')}</button></header>
+  <a class="icon-btn only-mobile" href="#/reports" aria-label="Reports">${ic('chart')}</a><a class="icon-btn only-mobile" href="#/settings" aria-label="Settings">${ic('settings')}</a><button class="icon-btn only-mobile" data-act="logout" aria-label="Log out">${ic('logout')}</button></header>
   <main class="view" id="view"></main></div></div>
   <nav class="bottomnav">${NAV.slice(0, 5).map(n => `<a href="#/${n[0]}" data-nav="${n[0]}">${ic(n[2])}${n[1].replace(' Copies', '')}</a>`).join('')}</nav>`;
   syncInstall(); syncOnline();
@@ -285,11 +286,13 @@ async function empForm(id) {
     <label class="f">Designation<input type="text" id="f-desig" value="${esc(e.designation || '')}" maxlength="60"></label>
     <label class="f">Joining date<input type="date" id="f-join" value="${esc(e.joiningDate || todayISO())}"></label>
     <label class="f">Status<select id="f-status"><option value="active">Active</option><option value="inactive">Inactive</option>${e.status === 'archived' ? '<option value="archived">Archived</option>' : ''}</select></label>
+    <label class="f">Salary type<select id="f-stype"><option value="monthly">Monthly salary</option><option value="daily">Daily wage</option></select></label>
+    <label class="f">Amount (${esc(S.settings.currency)})<input type="number" id="f-sal" min="0" step="0.01" inputmode="decimal" value="${esc(e.salary ?? '')}"></label>
     <label class="f span2">Address<textarea id="f-addr" maxlength="300">${esc(e.address || '')}</textarea></label>
     <label class="f span2">Photograph (optional, JPG or PNG)<input type="file" id="f-photo" accept="image/jpeg,image/png"></label>
     ${e.photo ? `<label class="f span2" style="flex-direction:row;align-items:center;gap:10px">${avatar(e)}<span><input type="checkbox" id="f-rmphoto"> Remove current photo</span></label>` : ''}
   </div><div class="err" id="ferr" role="alert"></div><div class="actions"><button type="button" class="btn" data-close2>Cancel</button><button class="btn primary">${cur ? 'Save changes' : 'Add employee'}</button></div></form>`);
-  $('#f-status', m).value = e.status || 'active';
+  $('#f-status', m).value = e.status || 'active'; $('#f-stype', m).value = e.salaryType || 'monthly';
   $('[data-close2]', m).onclick = m.close;
   $('#ef', m).onsubmit = async ev => {
     ev.preventDefault();
@@ -300,13 +303,15 @@ async function empForm(id) {
     if (name.length < 2) return err('Enter the employee\u2019s full name.');
     if (!/^\+?[\d\s-]{7,16}$/.test(mobile) || mobile.replace(/\D/g, '').length < 7) return err('Enter a valid mobile number (7 to 15 digits).');
     if (join && !isDate(join)) return err('The joining date is not a valid date.');
+    const salRaw = $('#f-sal', m).value.trim(), salN = salRaw === '' ? 0 : Number(salRaw);
+    if (!isFinite(salN) || salN < 0 || salN > 10000000) return err('Enter a valid salary amount (0 or more).');
     const btn = $('button.primary', m); btn.disabled = true;
     try {
       let photo = e.photo || '';
       const f = $('#f-photo', m).files[0];
       if (f) photo = await readPhoto(f); else if ($('#f-rmphoto', m) && $('#f-rmphoto', m).checked) photo = '';
       const now = Date.now();
-      await DB.put('employees', { id: cur ? cur.id : uid(), code: c, name, mobile, designation: v('f-desig'), joiningDate: join, address: v('f-addr'), photo, status: $('#f-status', m).value, createdAt: e.createdAt || now, updatedAt: now });
+      await DB.put('employees', { id: cur ? cur.id : uid(), code: c, name, mobile, designation: v('f-desig'), joiningDate: join, address: v('f-addr'), photo, status: $('#f-status', m).value, salaryType: $('#f-stype', m).value, salary: salN, createdAt: e.createdAt || now, updatedAt: now });
       m.close(); toast(cur ? 'Employee updated.' : 'Employee added.'); changed();
     } catch (x) { btn.disabled = false; err(x.message); if (x.name === 'QuotaExceededError') fail(x, 'Save failed'); }
   };
@@ -347,7 +352,7 @@ async function viewEmployee(id, seq) {
   if (!paint(seq, `<a class="btn ghost sm no-print" href="#/employees">${ic('back')}All employees</a>
   <div class="card" style="margin-top:8px"><div class="prof">${avatar(e, true)}<div style="flex:1;min-width:200px"><h1>${esc(e.name)}</h1><p class="sub">${esc(e.designation || 'No designation')} · ${esc(e.code)} ${empStatusBadge(e)}</p></div>
     <div class="acts no-print" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="empEdit" data-id="${esc(id)}">${ic('edit')}Edit</button><button class="btn" onclick="window.print()">${ic('print')}Print</button><button class="btn danger" data-act="empDelete" data-id="${esc(id)}">${ic('trash')}Remove</button></div></div>
-    <div class="kv"><div><span>Employee ID</span>${esc(e.code)}</div><div><span>Mobile</span>${e.mobile ? `<a href="tel:${esc(e.mobile)}">${esc(e.mobile)}</a>` : '—'}</div><div><span>Joining date</span>${fmtDate(e.joiningDate)}</div><div><span>DRS copies</span>${drs.length}</div><div style="grid-column:1/-1"><span>Address</span>${esc(e.address || '—')}</div></div></div>
+    <div class="kv"><div><span>Employee ID</span>${esc(e.code)}</div><div><span>Mobile</span>${e.mobile ? `<a href="tel:${esc(e.mobile)}">${esc(e.mobile)}</a>` : '—'}</div><div><span>Joining date</span>${fmtDate(e.joiningDate)}</div><div><span>Salary</span>${salaryText(e)}</div><div><span>DRS copies</span>${drs.length}</div><div style="grid-column:1/-1"><span>Address</span>${esc(e.address || '—')}</div></div></div>
   <div class="card"><div class="tabs no-print">${[['attendance', 'Attendance history'], ['summary', 'Monthly summary'], ['drs', `DRS copies (${drs.length})`]].map(t => `<button class="${P.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div>${body}</div>`)) return;
   $$('[data-tab]').forEach(b => b.onclick = () => { P.tab = b.dataset.tab; render(); });
   const pm = $('#pm'); if (pm) pm.onchange = () => { P.month = pm.value || todayISO().slice(0, 7); render(); };
@@ -710,7 +715,7 @@ async function drsExportCsv() {
 
 /* ---------- backup & restore ---------- */
 async function doBackup() {
-  const [employees, attendance, drs, files, app] = await Promise.all([DB.all('employees'), DB.all('attendance'), DB.all('drs'), DB.all('files'), DB.get('settings', 'app')]);
+  const [employees, attendance, drs, files, app, payroll] = await Promise.all([DB.all('employees'), DB.all('attendance'), DB.all('drs'), DB.all('files'), DB.get('settings', 'app'), DB.all('payroll')]);
   const fm = new Map(files.map(f => [f.id, f])), em = emap(employees), entries = []; let missing = 0;
   const drsOut = drs.map(d => {
     const f = fm.get(d.id);
@@ -719,7 +724,7 @@ async function doBackup() {
     entries.push({ name: path, data: f.blob });
     return { ...d, file: { path, name: f.name, type: f.type, size: f.size } };
   });
-  const data = { app: 'employee-drs-manager', version: 1, exportedAt: new Date().toISOString(), counts: { employees: employees.length, attendance: attendance.length, drs: drs.length }, employees, attendance, drs: drsOut, settings: app || null };
+  const data = { app: 'employee-drs-manager', version: 1, exportedAt: new Date().toISOString(), counts: { employees: employees.length, attendance: attendance.length, drs: drs.length }, employees, attendance, payroll, drs: drsOut, settings: app || null };
   entries.unshift({ name: 'data.json', data: JSON.stringify(data) });
   entries.push({ name: 'README.txt', data: 'Backup made by Employee & DRS Manager.\r\ndata.json holds employees, attendance and DRS details. drs-files/ holds the uploaded documents (one folder per employee ID).\r\nRestore it from Settings > Data > Restore backup.\r\n' });
   const blob = await Zip.createZip(entries);
@@ -746,6 +751,10 @@ function validateBackup(d) {
     const k = a.empId + '|' + a.date; if (keys.has(k)) throw new Error('The backup contains duplicate attendance for one employee on one date.'); keys.add(k);
   });
   d.drs.forEach((r, i) => { if (!r || !r.id || !ids.has(r.empId) || !r.drsNumber || !isDate(r.drsDate)) throw new Error(`DRS record #${i + 1} in the backup is invalid.`); });
+  if (d.payroll !== undefined) {
+    if (!Array.isArray(d.payroll)) throw new Error('The backup\u2019s payroll data is invalid.');
+    d.payroll.forEach((p, i) => { if (!p || !p.id || !ids.has(p.empId) || !isMonth(p.month)) throw new Error(`Payroll record #${i + 1} in the backup is invalid.`); });
+  }
 }
 
 async function handleRestore(file) {
@@ -763,7 +772,7 @@ async function handleRestore(file) {
       files.push({ id: d.id, blob: new Blob([bytes], { type: d.file.type }), name: d.file.name, type: d.file.type, size: bytes.length });
     }
     const drs = data.drs.map(({ file: _f, ...r }) => r);
-    const m = modal('Restore this backup?', `<p>The backup holds <b>${data.employees.length}</b> employees, <b>${data.attendance.length}</b> attendance records and <b>${drs.length}</b> DRS copies${data.exportedAt ? ` (saved ${new Date(data.exportedAt).toLocaleString()})` : ''}.</p>
+    const m = modal('Restore this backup?', `<p>The backup holds <b>${data.employees.length}</b> employees, <b>${data.attendance.length}</b> attendance records and <b>${drs.length}</b> DRS copies${data.payroll && data.payroll.length ? `, <b>${data.payroll.length}</b> payroll records` : ''}${data.exportedAt ? ` (saved ${new Date(data.exportedAt).toLocaleString()})` : ''}.</p>
       <p class="note warn"><b>Restoring replaces everything currently stored on this device.</b> If anything fails, your current data stays as it is.</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="rsafe" checked style="width:18px;min-height:18px">Download a backup of the current data first</label>
       <div class="actions"><button class="btn" data-no>Cancel</button><button class="btn danger" data-go>Replace with this backup</button></div>`, { sticky: true, noFocus: true });
@@ -773,7 +782,7 @@ async function handleRestore(file) {
       try {
         if ($('#rsafe', m).checked) await doBackup();
         const app = { ...DEFAULTS, ...(data.settings || {}), key: 'app' };
-        await DB.replaceAll({ employees: data.employees, attendance: data.attendance, drs, files, settings: [app, Auth.cfg] });
+        await DB.replaceAll({ employees: data.employees, attendance: data.attendance, payroll: data.payroll || [], drs, files, settings: [app, Auth.cfg] });
         S.settings = app; applySettings(); m.close(); toast('Backup restored.'); changed();
       } catch (e) { m.close(); restoreFailed(e); }
     };
@@ -803,6 +812,11 @@ async function viewSettings(_, seq) {
   <div class="card"><h2>Application</h2><form id="sf1"><div class="fields c2"><label class="f">Application name<input type="text" id="s-app" value="${esc(s.appName)}" maxlength="60" required></label><label class="f">Company name<input type="text" id="s-co" value="${esc(s.company)}" maxlength="80"></label></div><div class="actions"><button class="btn primary">Save</button></div></form></div>
   <div class="card"><h2>Appearance and format</h2><div class="fields c2"><label class="f">Theme<select id="s-theme"><option value="light">Light (white and navy)</option><option value="dark">Dark navy</option><option value="auto">Match my device</option></select></label>
   <label class="f">Date format<select id="s-df"><option>DD/MM/YYYY</option><option>MM/DD/YYYY</option><option>YYYY-MM-DD</option></select></label></div></div>
+  <div class="card"><h2>Payroll rules</h2><div class="fields c2"><label class="f">Currency symbol<input type="text" id="s-pcur" maxlength="4"></label>
+  <label class="f">Monthly salary is divided by<select id="s-pbasis"><option value="calendar">Calendar days in the month</option><option value="26">26 working days</option><option value="30">30 days</option></select></label>
+  <label class="f">Leave days are<select id="s-pleave"><option value="paid">Paid (no deduction)</option><option value="unpaid">Unpaid (deducted)</option></select></label>
+  <label class="f">Days with no attendance marked (up to today)<select id="s-punm"><option value="ignore">Not deducted</option><option value="absent">Deducted as absent</option></select></label></div>
+  <p class="muted small">Absent days and half days (0.5) are deducted at the daily rate. Holidays are always paid. Daily-wage employees are paid for present days, half days (0.5), holidays and paid leave.</p></div>
   <div class="card"><h2>Administrator</h2><form id="sf2" autocomplete="off"><div class="fields c2"><label class="f">Administrator name<input type="text" id="s-an" value="${esc(s.adminName)}" maxlength="80"></label><label class="f">Email<input type="email" id="s-ae" value="${esc(s.adminEmail)}" maxlength="120"></label>
   <label class="f">Login username<input type="text" id="s-user" value="${esc(Auth.cfg.username)}" maxlength="40" autocomplete="off"></label><span></span>
   <label class="f">New password (leave blank to keep)<input type="password" id="s-pw" autocomplete="new-password"></label><label class="f">Confirm new password<input type="password" id="s-pw2" autocomplete="new-password"></label>
@@ -817,6 +831,10 @@ async function viewSettings(_, seq) {
   $('#sf1').onsubmit = async e => { e.preventDefault(); const n = $('#s-app').value.trim(); if (!n) return toast('Enter an application name.', 'bad'); try { await saveSettings({ appName: n, company: $('#s-co').value.trim() }); toast('Settings saved.'); } catch (x) { fail(x, 'Save failed'); } };
   $('#s-theme').onchange = async e => { try { await saveSettings({ theme: e.target.value }); } catch (x) { fail(x, 'Save failed'); } };
   $('#s-df').onchange = async e => { try { await saveSettings({ dateFormat: e.target.value }); toast('Date format updated.'); } catch (x) { fail(x, 'Save failed'); } };
+  [['s-pcur', 'currency'], ['s-pbasis', 'salaryBasis'], ['s-pleave', 'leavePaid'], ['s-punm', 'unmarked']].forEach(([id, k]) => {
+    $('#' + id).value = S.settings[k];
+    $('#' + id).onchange = async e => { const v = e.target.value.trim(); if (!v) { e.target.value = S.settings[k]; return toast('This value can\u2019t be empty.', 'bad'); } try { await saveSettings({ [k]: v }); toast('Payroll rules saved.'); } catch (x) { fail(x, 'Save failed'); } };
+  });
   $('#rfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; handleRestore(f); };
   $('#sf2').onsubmit = async e => {
     e.preventDefault(); const err = t => { $('#s-err').textContent = t; }; err('');
@@ -836,6 +854,112 @@ async function viewSettings(_, seq) {
   };
 }
 
+/* ---------- payroll ---------- */
+const PAY = { month: todayISO().slice(0, 7) };
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const money = n => { const c = S.settings.currency || ''; return c + Number(n || 0).toLocaleString(c === '\u20b9' ? 'en-IN' : undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+const salaryText = e => +e.salary > 0 ? `${money(e.salary)} ${e.salaryType === 'daily' ? 'per day' : 'per month'}` : 'Not set';
+
+// Monthly salary: base minus (absent + half-day x 0.5 [+ unpaid leave] [+ unmarked days]) x daily rate.
+// Daily wage: wage x (present + half-day x 0.5 + holidays [+ paid leave]).
+function calcPay(e, month, recs, adj) {
+  const set = S.settings, days = monthDays(month), N = days.length, today = todayISO();
+  const basis = set.salaryBasis === '26' ? 26 : set.salaryBasis === '30' ? 30 : N;
+  const cnt = summarize(recs), marked = new Set(recs.map(r => r.date));
+  const unmarked = days.filter(d => d <= today && d >= (e.joiningDate || '0000-00-00') && !marked.has(d)).length;
+  const base = +e.salary || 0, daily = e.salaryType === 'daily', leavePaid = set.leavePaid !== 'unpaid';
+  const rate = daily ? base : base / basis;
+  let gross, deduction = 0, unpaidDays = 0, paidDays = 0;
+  if (daily) { paidDays = cnt.Present + cnt['Half Day'] * 0.5 + cnt.Holiday + (leavePaid ? cnt.Leave : 0); gross = rate * paidDays; }
+  else {
+    unpaidDays = cnt.Absent + cnt['Half Day'] * 0.5 + (leavePaid ? 0 : cnt.Leave) + (set.unmarked === 'absent' ? unmarked : 0);
+    gross = base; deduction = Math.min(base, rate * unpaidDays);
+  }
+  const bonus = +adj.bonus || 0, overtime = +adj.overtime || 0, advance = +adj.advance || 0, other = +adj.otherDeduction || 0;
+  const net = r2(gross - deduction + bonus + overtime - advance - other);
+  return { base, daily, rate: r2(rate), gross: r2(gross), deduction: r2(deduction), unpaidDays, paidDays, cnt, unmarked, bonus, overtime, advance, other, net };
+}
+
+async function payData(month) {
+  const [emps, att, pay] = await Promise.all([loadEmps(), DB.all('attendance'), DB.all('payroll')]);
+  const last = monthDays(month).pop(), am = new Map();
+  att.forEach(r => { if (monthOf(r.date) === month) { if (!am.has(r.empId)) am.set(r.empId, []); am.get(r.empId).push(r); } });
+  const pm = new Map(pay.filter(p => p.month === month).map(p => [p.empId, p]));
+  return emps.filter(e => e.status !== 'archived' && (!e.joiningDate || e.joiningDate <= last)).map(e => { const adj = pm.get(e.id) || {}; return { e, adj, c: calcPay(e, month, am.get(e.id) || [], adj) }; });
+}
+
+async function viewPayroll(_, seq) {
+  if (!isMonth(PAY.month)) PAY.month = todayISO().slice(0, 7);
+  const rows = await payData(PAY.month), paid = rows.filter(r => r.e.salary > 0);
+  const total = r2(paid.reduce((a, r) => a + r.c.net, 0)), done = r2(paid.filter(r => r.adj.paid).reduce((a, r) => a + r.c.net, 0));
+  const unmarked = paid.reduce((a, r) => a + r.c.unmarked, 0);
+  if (!paint(seq, `<div class="page-head"><div><h1>Payroll</h1><p class="sub">Salary calculated from attendance for ${monthLabel(PAY.month)}.</p></div><div class="acts"><button class="btn" data-act="payCsv">${ic('download')}Export CSV</button><button class="btn primary" onclick="window.print()">${ic('print')}Print / PDF</button></div></div>
+  <div class="toolbar"><label class="f">Month<input type="month" id="pmn" value="${PAY.month}"></label></div>
+  ${paid.length ? `<div class="card"><div class="sumgrid paysum"><div><b>${money(total)}</b><span>Total net pay</span></div><div><b>${money(done)}</b><span>Paid</span></div><div><b>${money(r2(total - done))}</b><span>Pending</span></div></div></div>` : ''}
+  ${unmarked ? `<p class="note warn no-print" style="margin:12px 0">${unmarked} day${unmarked === 1 ? '' : 's'} up to today ${unmarked === 1 ? 'has' : 'have'} no attendance marked. ${S.settings.unmarked === 'absent' ? 'They are being deducted as absent.' : 'They are not deducted.'} Mark them in Attendance, or change this in Settings.</p>` : ''}
+  <div class="card" style="margin-top:14px">${rows.length ? `<div class="scroll"><table class="tbl cards"><thead><tr><th>Employee</th><th>Salary</th><th>Attendance</th><th>Deduction</th><th>Bonus + OT</th><th>Advance + other</th><th>Net pay</th><th>Status</th><th class="no-print"></th></tr></thead><tbody>${rows.map(({ e, adj, c }) => e.salary > 0 ? `<tr><td class="nolabel">${who(e)}</td><td data-label="Salary">${salaryText(e)}</td>
+    <td data-label="Attendance">P ${c.cnt.Present} · A ${c.cnt.Absent} · H ${c.cnt['Half Day']} · L ${c.cnt.Leave}</td><td data-label="Deduction">${c.deduction ? '\u2212' + money(c.deduction) : '\u2014'}</td>
+    <td data-label="Bonus + OT">${c.bonus + c.overtime ? money(c.bonus + c.overtime) : '\u2014'}</td><td data-label="Advance + other">${c.advance + c.other ? '\u2212' + money(c.advance + c.other) : '\u2014'}</td>
+    <td data-label="Net pay"><b>${money(c.net)}</b>${c.net < 0 ? ' <span class="badge bad">negative</span>' : ''}</td><td data-label="Status"><span class="badge ${adj.paid ? 'ok' : 'warn'}">${adj.paid ? 'Paid' : 'Pending'}</span></td>
+    <td class="acts-td no-print"><div class="row-acts"><button class="icon-btn" data-act="paySlip" data-emp="${esc(e.id)}" data-month="${PAY.month}" aria-label="Salary slip">${ic('file')}</button><button class="icon-btn" data-act="payAdj" data-emp="${esc(e.id)}" data-month="${PAY.month}" aria-label="Bonus, advance and deductions">${ic('edit')}</button><button class="icon-btn" data-act="payPaid" data-emp="${esc(e.id)}" data-month="${PAY.month}" aria-label="${adj.paid ? 'Mark pending' : 'Mark paid'}">${ic(adj.paid ? 'restore' : 'check')}</button></div></td></tr>`
+    : `<tr><td class="nolabel">${who(e)}</td><td data-label="Salary" colspan="7"><span class="muted">Salary not set</span></td><td class="acts-td no-print"><button class="btn sm" data-act="empEdit" data-id="${esc(e.id)}">Set salary</button></td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty"><b>No employees to pay</b>Add employees and set their salary to see payroll here.<br><button class="btn primary" data-act="empAdd">Add employee</button></div>'}</div>`)) return;
+  $('#pmn').onchange = e => { if (!isMonth(e.target.value)) { toast('Pick a valid month.', 'bad'); e.target.value = PAY.month; return; } PAY.month = e.target.value; render(); };
+}
+
+async function payAdj(empId, month) {
+  const [e, adj] = await Promise.all([DB.get('employees', empId), DB.get('payroll', empId + '|' + month)]);
+  if (!e) return toast('That employee no longer exists.', 'bad');
+  const a = adj || {}, num = (id, label, v) => `<label class="f">${label} (${esc(S.settings.currency)})<input type="number" id="${id}" min="0" step="0.01" inputmode="decimal" value="${esc(v || '')}" placeholder="0"></label>`;
+  const m = modal(`${e.name} \u00b7 ${monthLabel(month)}`, `<form id="pf" novalidate><div class="fields c2">${num('p-bonus', 'Bonus', a.bonus)}${num('p-ot', 'Overtime pay', a.overtime)}${num('p-adv', 'Advance taken', a.advance)}${num('p-oth', 'Other deduction', a.otherDeduction)}
+    <label class="f span2">Note<input type="text" id="p-note" maxlength="200" value="${esc(a.note || '')}"></label>
+    <label class="f span2" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="p-paid" ${a.paid ? 'checked' : ''} style="width:18px;min-height:18px"> Salary paid</label>
+    <label class="f span2">Paid on<input type="date" id="p-date" value="${esc(a.paidDate || todayISO())}"></label></div><div class="err" id="perr" role="alert"></div>
+    <div class="actions"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">Save</button></div></form>`);
+  $('[data-no]', m).onclick = m.close;
+  $('#pf', m).onsubmit = async ev => {
+    ev.preventDefault();
+    const v = id => { const s = $('#' + id, m).value.trim(); return s === '' ? 0 : Number(s); }, vals = ['p-bonus', 'p-ot', 'p-adv', 'p-oth'].map(v);
+    if (vals.some(x => !isFinite(x) || x < 0 || x > 10000000)) { $('#perr', m).textContent = 'Amounts must be numbers of 0 or more.'; return; }
+    const paid = $('#p-paid', m).checked, pd = $('#p-date', m).value;
+    if (paid && !isDate(pd)) { $('#perr', m).textContent = 'Enter a valid paid-on date.'; return; }
+    try {
+      await DB.put('payroll', { id: empId + '|' + month, empId, month, bonus: vals[0], overtime: vals[1], advance: vals[2], otherDeduction: vals[3], note: $('#p-note', m).value.trim(), paid, paidDate: paid ? pd : '', updatedAt: Date.now() });
+      m.close(); toast('Payroll saved.'); changed();
+    } catch (x) { fail(x, 'Save failed'); }
+  };
+}
+
+async function payPaid(empId, month) {
+  const adj = (await DB.get('payroll', empId + '|' + month)) || { id: empId + '|' + month, empId, month };
+  const paid = !adj.paid;
+  await DB.put('payroll', { ...adj, paid, paidDate: paid ? todayISO() : '', updatedAt: Date.now() });
+  toast(paid ? 'Marked as paid.' : 'Marked as pending.'); changed();
+}
+
+async function paySlip(empId, month) {
+  const [e, adj] = await Promise.all([DB.get('employees', empId), DB.get('payroll', empId + '|' + month)]);
+  if (!e) return toast('That employee no longer exists.', 'bad');
+  const recs = (await DB.byIndex('attendance', 'empId', empId)).filter(r => monthOf(r.date) === month), a = adj || {}, c = calcPay(e, month, recs, a);
+  const row = (l, v, b) => `<tr><td${b ? ' style="font-weight:700"' : ''}>${l}</td><td class="num"${b ? ' style="font-weight:700"' : ''}>${v}</td></tr>`;
+  const m = modal('Salary slip', `<div class="vbar no-print"><button class="btn primary sm" data-act="slipPrint">${ic('print')}Print / Save as PDF</button></div>
+    <div class="slip"><div style="text-align:center;margin-bottom:12px"><h2>${esc(S.settings.company || S.settings.appName)}</h2><div class="muted">Salary slip \u00b7 ${monthLabel(month)}</div></div>
+    <div class="kv" style="margin:0 0 12px"><div><span>Employee</span>${esc(e.name)}</div><div><span>Employee ID</span>${esc(e.code)}</div><div><span>Designation</span>${esc(e.designation || '\u2014')}</div><div><span>Status</span>${a.paid ? 'Paid on ' + fmtDate(a.paidDate) : 'Pending'}</div></div>
+    <p class="small">Attendance: Present ${c.cnt.Present} \u00b7 Absent ${c.cnt.Absent} \u00b7 Half day ${c.cnt['Half Day']} \u00b7 Leave ${c.cnt.Leave} \u00b7 Holiday ${c.cnt.Holiday}${c.unmarked ? ` \u00b7 Not marked ${c.unmarked}` : ''}</p>
+    <table class="tbl" style="margin-top:8px"><tbody>${c.daily ? row(`Daily wage ${money(c.base)} \u00d7 ${c.paidDays} paid days`, money(c.gross)) : row('Basic salary', money(c.gross))}
+    ${c.deduction ? row(`Absence deduction (${c.unpaidDays} days \u00d7 ${money(c.rate)})`, '\u2212' + money(c.deduction)) : ''}${c.bonus ? row('Bonus', money(c.bonus)) : ''}${c.overtime ? row('Overtime pay', money(c.overtime)) : ''}
+    ${c.advance ? row('Advance recovered', '\u2212' + money(c.advance)) : ''}${c.other ? row('Other deduction', '\u2212' + money(c.other)) : ''}${row('Net pay', money(c.net), true)}</tbody></table>
+    ${a.note ? `<p class="small muted">Note: ${esc(a.note)}</p>` : ''}<div style="display:flex;justify-content:space-between;margin-top:40px" class="small muted"><span>Employee signature</span><span>Authorised signature</span></div></div>`, { noFocus: true });
+}
+function slipPrint() { document.body.classList.add('print-slip'); window.addEventListener('afterprint', () => document.body.classList.remove('print-slip'), { once: true }); window.print(); }
+
+async function payCsv() {
+  const rows = (await payData(PAY.month)).filter(r => r.e.salary > 0);
+  if (!rows.length) return toast('No salaries to export for this month.', 'bad');
+  exportCSV(`Payroll-${PAY.month}`, ['Employee ID', 'Employee', 'Salary type', 'Salary / wage', 'Present', 'Absent', 'Half day', 'Leave', 'Holiday', 'Unmarked days', 'Gross', 'Absence deduction', 'Bonus', 'Overtime', 'Advance', 'Other deduction', 'Net pay', 'Status', 'Paid on'],
+    rows.map(({ e, adj, c }) => [e.code, e.name, e.salaryType === 'daily' ? 'Daily' : 'Monthly', e.salary, c.cnt.Present, c.cnt.Absent, c.cnt['Half Day'], c.cnt.Leave, c.cnt.Holiday, c.unmarked, c.gross, c.deduction, c.bonus, c.overtime, c.advance, c.other, c.net, adj.paid ? 'Paid' : 'Pending', adj.paid ? fmtDate(adj.paidDate) : '']));
+}
+
 /* ---------- actions + boot ---------- */
 const ACT = {
   empAdd: () => empForm(), empEdit: el => empForm(el.dataset.id), empDelete: el => empDelete(el.dataset.id),
@@ -843,6 +967,7 @@ const ACT = {
   drsAdd: el => drsForm({ empId: el.dataset.emp || undefined }), drsView: el => drsView(el.dataset.id), drsDl: el => drsDownload(el.dataset.id),
   drsEdit: el => drsForm({ id: el.dataset.id }), drsDel: el => drsDelete(el.dataset.id), drsExport: drsExportCsv,
   attEdit: el => attEdit(el.dataset.emp, el.dataset.date), attRow: el => attRow(el), attBulk,
+  payAdj: el => payAdj(el.dataset.emp, el.dataset.month), paySlip: el => paySlip(el.dataset.emp, el.dataset.month), payPaid: el => payPaid(el.dataset.emp, el.dataset.month), payCsv, slipPrint,
   repCsv, repPrint, backup: () => doBackup(), restore: () => $('#rfile').click(),
   logout: () => { Auth.logout(); $('#app').innerHTML = ''; showLogin(); },
   install: async () => { if (!deferredPrompt) return toast('Use the browser menu \u22ee \u2192 Install app.'); deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; syncInstall(); }

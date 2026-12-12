@@ -7,6 +7,7 @@ Mobile-first attendance and DRS (Delivery Run Sheet) copy manager. Plain HTML, C
 - **Employees**: add, edit, search (name or ID), photo, active/inactive, individual profile with attendance history, monthly summary and DRS records. Deleting asks for confirmation and offers **Archive** (keeps all DRS files) or permanent delete (needs the employee ID typed in).
 - **Attendance**: Present / Absent / Half Day / Leave / Holiday, check-in/out, remarks, single and bulk marking, monthly calendar, records filter by date range, employee and status. One record per employee per date is enforced by a unique database index.
 - **DRS Copy Management**: every employee has a separate folder. Upload PDF/JPG/JPEG/PNG (checked by extension *and* file contents, 25 MB limit), view (PDF/image preview), download, edit, delete with confirmation, search by number, filter by employee/date, grouped-by-employee or master list, CSV export. Duplicate DRS numbers for the same employee are rejected.
+- **Payroll**: set each employee's salary (monthly salary or daily wage) on their profile. The Payroll page works out the month's pay from attendance: monthly salary minus absent days and half-days (0.5) at the daily rate (salary ÷ calendar days, 26 or 30, your choice), plus bonus and overtime, minus advances and other deductions. Daily-wage staff are paid for present days, half-days, holidays and paid leave. Holidays are paid; leave can be paid or unpaid; days with no attendance marked can be ignored or deducted as absent (Settings > Payroll rules). Mark salaries paid, print/save a salary slip per employee, export the month to CSV or print the whole sheet. Payroll adjustments are included in backups.
 - **Reports**: daily, weekly, monthly (all employees), employee-wise, present/absent; DRS summary, employee-wise count, date-wise, searchable history. Each one has CSV export and Print / Save as PDF.
 - **Settings**: app and company name, administrator details and password, date format, theme (light / dark navy / device), ZIP backup and restore.
 
@@ -71,6 +72,7 @@ When you publish an update, the service worker fetches new files whenever the de
 
 ## Notes
 - PDF preview uses the browser's built-in viewer. Some mobile browsers (notably Android Chrome) can't show PDFs inside a page, so the viewer then offers **Open in new tab** and **Download**.
+- Payroll uses whatever attendance is marked, so mark the whole month before paying. Check the net pay yourself before paying anyone; the app calculates, you decide.
 - Attendance % = (present + half-days × 0.5) ÷ working days marked (holidays excluded). On the dashboard it is (present + half day) ÷ active employees.
 - Photos are resized to 256 px and stored inside the employee record.
 - Tested in headless Chromium (mobile 390 px and desktop): login, employee CRUD and validation, bulk/single attendance, calendar, DRS upload/validation/duplicate/view/download, all reports and CSV, backup, permanent delete, restore, corrupt-file rejection, archive, offline reload, no horizontal overflow.
